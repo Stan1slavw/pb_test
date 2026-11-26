@@ -1,0 +1,17 @@
+spring:
+  datasource:
+    hikari:
+      # short lock timeout keeps the lock-contention tests fast
+      connection-init-sql: SET lock_timeout = '500ms'; SET statement_timeout = '30s'
+  flyway:
+    # schema only, no demo data: every test builds the data it needs
+    locations: classpath:db/migration
+
+app:
+  payments:
+    idempotency-keys:
+      cleanup-cron: "-"
+  funding:
+    auto-payments:
+      # tests run the jobs explicitly
+      cron: "-"
