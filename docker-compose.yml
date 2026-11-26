@@ -1,0 +1,37 @@
+# docker compose up -d --build   -> database + service on http://localhost:8080
+# docker compose up -d postgres  -> database only, for running the service from the IDE / mvn spring-boot:run
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: wallets-postgres
+    environment:
+      POSTGRES_DB: wallets
+      POSTGRES_USER: wallets
+      POSTGRES_PASSWORD: wallets
+    ports:
+      - "5433:5432"   # 5433 on the host, so a locally installed PostgreSQL does not get in the way
+    volumes:
+      - wallets-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wallets -d wallets"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    image: wallet-service
+    container_name: wallets-app
+    environment:
+      DB_HOST: postgres   # the database container, reached by service name inside the compose network
+      DB_PORT: 5432
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # time for in-flight confirmations to finish on `docker compose down` (graceful shutdown is 20s)
+    stop_grace_period: 30s
+
+volumes:
+  wallets-data:
