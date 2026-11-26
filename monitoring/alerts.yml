@@ -1,0 +1,51 @@
+# Prometheus alerting rules for the wallet service (scrape /actuator/prometheus).
+# Thresholds are starting points; tune them on real traffic.
+groups:
+  - name: wallet-service
+    rules:
+      - alert: AutoPaymentsFailing
+        # the same item failing every run means a payment due today is not being created
+        expr: increase(funding_auto_payments_failed_total[15m]) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Auto mode keeps failing to create scheduled payments"
+          description: "{{ $value }} schedule item(s) failed in 15 minutes; see logs with requestId auto-payments-*"
+
+      - alert: ServiceOverloaded
+        # 503 = lock timeout after retries, statement timeout or no free DB connection
+        expr: |
+          sum(rate(http_server_requests_seconds_count{status="503"}[5m]))
+            / sum(rate(http_server_requests_seconds_count[5m])) > 0.01
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 1% of requests are rejected as busy (503)"
+
+      - alert: DatabasePoolSaturated
+        expr: max(hikaricp_connections_pending) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Requests are queueing for database connections"
+          description: "Consider a larger pool (DB_POOL_SIZE) or look for slow queries / long transactions"
+
+      - alert: LockContention
+        # a hot wallet: many confirmations losing lock races
+        expr: rate(db_transient_failures_retried_total[5m]) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Transactions are retried after lock timeouts or deadlocks"
+
+      - alert: ConfirmationsRejected
+        # business rejections are normal, a spike usually means a client bug or a drained wallet
+        expr: sum by (code) (increase(payments_confirmation_rejected_total[15m])) > 100
+        labels:
+          severity: info
+        annotations:
+          summary: "Many confirmations rejected with {{ $labels.code }}"
